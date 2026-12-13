@@ -86,8 +86,13 @@ Item {
         _moduleWidgets: function(id) { return id === "omarchy.clock" ? root.host.clockWidgets() : [] }
         _showTooltip: function(target, text) { root.tooltipTarget = target; root.tooltipText = String(text).slice(0, 512) }
         _hideTooltip: function(target) { if (root.tooltipTarget === target) root.tooltipTarget = null }
-        _setCenterHoverRevealSuppressed: function(value) { api._centerHoverRevealSuppressed = value }
         _run: function(command) { Commons.Util.execDetached(command) }
+        // Omarchy 4.5 exposes this callback. The 4.6 bar no longer uses it.
+        Component.onCompleted: {
+            if ("_setCenterHoverRevealSuppressed" in api) {
+                api["_setCenterHoverRevealSuppressed"] = function(value) { api["_centerHoverRevealSuppressed"] = value }
+            }
+        }
     }
     Loader {
         id: widgetLoader
