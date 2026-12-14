@@ -1876,6 +1876,24 @@ test('drawer icon click: the drawer, an app, a command, or what a key does now, 
   deepEqual(plain(DC.slots(DC.presses(AK.parse(record(64,'SUPER + Y','Up',{flags:'rd',arg:'99'})),'SUPER + Y'))),[99]); // only a release: that one
   for (const chord of ['SUPER + ALT + SPACE','SUPER + R','SUPER + X','']) assert.equal(DC.slots(DC.presses(records,chord)),null,chord); // the drawer key, a submap's, none
   assert.equal(DC.slots(DC.presses(AK.parse(record(64,'SUPER + X','Thing',{dispatcher:'exec',arg:'x'})),'SUPER + X')),null); // not a Lua function
+  // Hyprland 0.57 lists named flags and shows the dispatcher type, but the
+  // arg still points to a function in Hyprland's Lua registry.
+  const modernRecord = (key, description, flags, dispatcher, arg) =>
+    record(64, key, description, {flags: '', dispatcher, arg}).replace('bind\n', `bind\n\tflags: ${flags}\n`);
+  const modern = AK.parse([
+    modernRecord('SPACE', 'Omaplug: typecraft.omacast', '', 'HL.Dispatcher(exec_cmd)', '73'),
+    modernRecord('B', 'Push to talk', 'non_consuming, repeat', 'function: 0x55a986b5bba0', '60'),
+    modernRecord('B', 'Push to talk released', 'release, non_consuming', 'function: 0x55a986b36600', '61'),
+    modernRecord('Y', 'Release only', 'release', 'HL.Dispatcher(exec_cmd)', '62'),
+    modernRecord('M', 'Mouse action', 'mouse', 'HL.Dispatcher(drag)', '63'),
+    modernRecord('O', 'Apps (Familiar Dock)', '', 'HL.Dispatcher(exec_cmd)', '64'),
+  ].join('\n'));
+  assert.equal(DC.naming(DC.choices(modern), 'SUPER + SPACE'), 'Omaplug: typecraft.omacast');
+  deepEqual(DC.slots(DC.presses(modern, 'SUPER + SPACE')), [73]);
+  deepEqual(DC.slots(DC.presses(modern, 'SUPER + B')), [60]);
+  deepEqual(DC.slots(DC.presses(modern, 'SUPER + Y')), [62]);
+  assert.equal(DC.slots(DC.presses(modern, 'SUPER + M')), null);
+  assert.equal(DC.slots(DC.presses(modern, 'SUPER + O')), null);
   // In Lua: the listing keeps the functions it saw, in the same request (no ";" for --batch);
   // a click runs a slot only while it holds that very function, each on its own.
   assert(!DC.keep.includes(';')); assert.equal(DC.listing,'binds ; eval '+DC.keep);

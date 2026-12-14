@@ -47,14 +47,16 @@ var probeScript = [
 
 // Plain `hyprctl binds` output: a line starting with "bind" opens each record,
 // then "\tfield: value" lines follow. Omarchy's keybindings menu parses this
-// form too, because Hyprland 0.56.0 emits invalid JSON for binds. The letters
-// after "bind" are its flags (r: on release, m: a mouse binding).
+// form too, because Hyprland 0.56.0 emits invalid JSON for binds. Older
+// versions put flag letters after "bind". Newer versions list flag names.
 function parse(text) {
     var records = [], current = null
     String(text || "").split("\n").forEach(function(line) {
         if (/^bind/.test(line)) { current = {flags: line.slice(4).trim()}; records.push(current); return }
         var match = current ? /^\t([a-z_]+): ?(.*)$/.exec(line) : null
-        if (match) current[match[1]] = match[2]
+        if (!match) return
+        if (match[1] === "flags") current.flagNames = match[2].split(/,\s*/)
+        else current[match[1]] = match[2]
     })
     return records
 }

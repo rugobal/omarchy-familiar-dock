@@ -47,16 +47,19 @@ function plan(v) {
     return target ? {kind: n.action, target: target} : {kind: "drawer", target: "", unset: n.action !== "drawer"}
 }
 
-// Following a keybinding. Every Lua binding is a function Hyprland keeps in
-// its Lua registry; `hyprctl binds` reports it as dispatcher __lua with the
-// registry slot as arg, and runs that function when the key is pressed.
+// Following a keybinding. Hyprland runs each Lua binding through a function
+// in its Lua registry. `hyprctl binds` reports the slot as arg, both with
+// the old __lua marker and with the dispatcher/function names in 0.57.
 // A click lists the bindings again, finds the ones the key runs, and runs
 // the same functions in the same Lua state. A reload frees every slot and
 // fills them again, in any order, so the listing keeps the functions it
 // saw (`keep`, in the same request: nothing runs between the two), and a
 // click runs a slot only while it still holds that very function.
+function hasFlag(record, name, letter) {
+    return record.flagNames ? record.flagNames.indexOf(name) >= 0 : (record.flags || "").indexOf(letter) >= 0
+}
 function usable(record) {
-    return !record.submap && record.description !== AppsKey.description && !/m/.test(record.flags || "")
+    return !record.submap && record.description !== AppsKey.description && !hasFlag(record, "mouse", "m")
 }
 // What pressing the key runs: its bindings outside any submap, but not the
 // plugin's own drawer key; press bindings rather than release ones.
@@ -64,13 +67,18 @@ function presses(records, chord) {
     var wanted = Chord.parse(chord)
     if (!wanted) return []
     var on = (records || []).filter(function(r) { return usable(r) && Chord.matches(r, wanted) })
-    var pressed = on.filter(function(r) { return !/r/.test(r.flags || "") })
+    var pressed = on.filter(function(r) { return !hasFlag(r, "release", "r") })
     return pressed.length ? pressed : on
 }
 // Registry slots, or null when a binding is not a Lua function (none is in
 // a Lua config; a Hyprland plugin's could be).
+function slot(record) {
+    var dispatcher = record.dispatcher || ""
+    var lua = dispatcher === "__lua" || /^HL\.Dispatcher\([^)]+\)$/.test(dispatcher) || /^function: 0x[0-9a-f]+$/i.test(dispatcher)
+    return lua && /^[0-9]{1,9}$/.test(String(record.arg)) ? Number(record.arg) : null
+}
 function slots(list) {
-    var out = list.map(function(r) { return r.dispatcher === "__lua" && /^[0-9]{1,9}$/.test(String(r.arg)) ? Number(r.arg) : null })
+    var out = list.map(slot)
     return out.length && out.every(function(slot) { return slot !== null }) ? out : null
 }
 var keptName = "__familiar_dock_click"
@@ -101,7 +109,7 @@ function expression(list) {
 function choices(records) {
     var byChord = {}, list = []
     ;(records || []).forEach(function(r) {
-        if (!usable(r) || !r.description || r.dispatcher !== "__lua") return
+        if (!usable(r) || !r.description || slot(r) === null) return
         var chord = Chord.ofRecord(r)
         if (!chord) return
         if (!byChord[chord]) { byChord[chord] = {chord: chord, names: []}; list.push(byChord[chord]) }
