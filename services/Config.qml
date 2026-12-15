@@ -148,7 +148,7 @@ Item {
             if (operation === "reset") {
                 resetSnapshot = {text: sourceText, next: plan.next, ready: false}
                 backupPath = path + ".backup-" + Date.now()
-                Qt.callLater(function() { if (root.resetSnapshot) backupFile.setText(root.resetSnapshot.text) })
+                Qt.callLater(root.publishBackup)
             } else if (operation === "reset-commit") {
                 if (resetSnapshot && resetSnapshot.ready && sourceText === resetSnapshot.text) {
                     save(resetSnapshot.next); status("settings.resetDone", backupPath)
@@ -157,17 +157,37 @@ Item {
             } else save(plan.next)
         } catch (error) { status("settings.invalidFile"); resetSnapshot = null }
     }
-    FileView {
-        id: backupFile
-        path: root.backupPath
-        printErrors: false
-        atomicWrites: true
-        onSaved: {
-            if (!root.resetSnapshot) return
-            root.resetSnapshot.ready = true
-            root.pendingSettings = {}; root.pendingOperation = "reset-commit"; root.reload()
+    function publishBackup() {
+        if (!resetSnapshot || !backupPath || backupProc.running) return
+        backupProc.sawStart = false
+        backupProc.payload = resetSnapshot.text
+        backupProc.stdinEnabled = true
+        backupProc.running = true
+    }
+    function backupFinished(ok) {
+        if (!resetSnapshot) return
+        if (!ok) { resetSnapshot = null; status("settings.backupFailed"); return }
+        resetSnapshot.ready = true
+        pendingSettings = {}
+        pendingOperation = "reset-commit"
+        reload()
+    }
+    Process {
+        id: backupProc
+        property string payload: ""
+        property bool sawStart: false
+        stdinEnabled: true
+        command: ["bash", "-c", Logic.privateBackup(), "familiar-dock-backup", root.backupPath]
+        onStarted: {
+            sawStart = true
+            write(payload)
+            stdinEnabled = false
         }
-        onSaveFailed: { root.resetSnapshot = null; root.status("settings.backupFailed") }
+        onExited: function(code) {
+            stdinEnabled = true
+            root.backupFinished(code === 0)
+        }
+        onRunningChanged: if (!running && !sawStart && root.resetSnapshot && !root.resetSnapshot.ready) root.backupFinished(false)
     }
     FileView {
         id: transferFile

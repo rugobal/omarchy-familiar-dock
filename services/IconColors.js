@@ -80,6 +80,30 @@ function choose(candidates, foreground, samples, dark) {
     })
     return {best: eligible[0] || null, scores: scores}
 }
+// Completed and failed samples share one cap. The sampler's queue limit only
+// bounds work that has not finished; these maps are what outlive a window.
+var retainedLimit = 128
+function retain(samples, failed, order, key, colors, limit) {
+    var cap = typeof limit === "number" && limit > 0 ? limit : retainedLimit
+    var have = Object.create(null)
+    if (samples) Object.keys(samples).forEach(function(k) { have[k] = "s" })
+    if (failed) Object.keys(failed).forEach(function(k) { if (!have[k]) have[k] = "f" })
+    var nextOrder = []
+    ;(order || []).forEach(function(k) {
+        if (k !== key && have[k] && nextOrder.indexOf(k) < 0) nextOrder.push(k)
+    })
+    nextOrder.push(key)
+    if (nextOrder.length > cap) nextOrder = nextOrder.slice(nextOrder.length - cap)
+    var sampleNext = {}, failedNext = {}
+    nextOrder.forEach(function(k) {
+        if (k === key) {
+            if (colors) sampleNext[k] = colors
+            else failedNext[k] = true
+        } else if (have[k] === "s") sampleNext[k] = samples[k]
+        else failedNext[k] = true
+    })
+    return {samples: sampleNext, failed: failedNext, order: nextOrder}
+}
 function dots(color) {
     var data = new Array(48 * 48 * 4).fill(0), c = rgb(color)
     for (var y = 0; y < 48; y++) for (var x = 0; x < 48; x++) {

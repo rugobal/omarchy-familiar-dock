@@ -26,6 +26,11 @@ export function settingsUiFixture(repo) {
     fs.writeFileSync(path.join(commons,'qmldir'),'module qs.Commons\n'+['Style','Color','Util','I18n','Border'].map(n=>`singleton ${n} 1.0 ${n}.qml`).join('\n')+'\n');
     const types = ['Button','ButtonGroup','Dropdown','SearchableDropdown','Toggle','ToggleSwitch','NumberField','PanelSlider','TextField',
       'BorderSurface','BorderOverlay','PanelSectionHeader','PanelSeparator'];
+    // Current Omarchy dropdowns use these; older installs do not ship them.
+    for (const type of ['PointerMoveGate','WheelScroll']) {
+      const source = `/usr/share/omarchy/shell/Ui/${type}.qml`;
+      if (fs.existsSync(source)) types.push(type);
+    }
     for (const type of types) copy(`/usr/share/omarchy/shell/Ui/${type}.qml`,path.join(ui,`${type}.qml`));
     fs.writeFileSync(path.join(ui,'qmldir'),'module qs.Ui\n'+types.map(n=>`${n} 1.0 ${n}.qml`).join('\n')+'\n');
     fs.writeFileSync(path.join(dir,'Catalog.js'),'.pragma library\nvar entries = '+fs.readFileSync(path.join(repo,'i18n/en.json'),'utf8'));

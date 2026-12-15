@@ -9,6 +9,7 @@ import qs.Ui as Ui
 import qs.Commons as Commons
 import "FormModel.js" as Form
 import "WritePlan.js" as Writes
+import "QuietInput.js" as Quiet
 import "Nav.js" as Nav
 import "../services/Proximity.js" as Proximity
 import "ui" as Kit
@@ -201,6 +202,30 @@ Item {
         if (!searchInput) return
         searchInput.forceActiveFocus()
         searchInput.selectAll()
+    }
+    // One bounded paste for every read-only settings field. The offer is read
+    // out of process, at most 64 KiB, and never through Qt's clipboard.
+    property var pasteJob: null
+    function pasteText(done, primary) {
+        if (pasteProc.running) { if (done) done(""); return }
+        pasteJob = done || null
+        pasteProc.output = ""
+        var args = ["bash", "-c", Quiet.pasteScript, "familiar-dock-paste"]
+        if (primary) args.push("--primary")
+        pasteProc.exec(args)
+    }
+    function finishPaste() {
+        var done = pasteJob
+        pasteJob = null
+        var text = pasteProc.output
+        pasteProc.output = ""
+        if (done) done(text || "")
+    }
+    Process {
+        id: pasteProc
+        property string output: ""
+        stdout: StdioCollector { onStreamFinished: pasteProc.output = text }
+        onExited: root.finishPaste()
     }
 
     // ---------------- keyboard navigation ------------------------------------
@@ -517,15 +542,16 @@ Item {
                                 font.family: Kit.Palette.fontFamily
                                 font.pixelSize: Commons.Style.font.iconSmall
                             }
-                            // Built only while open: a live text field watches
-                            // the clipboard, and a hidden one has no business to.
+                            // Built only while open. The field stays read-only: a writable
+                            // one would read every clipboard offer into the shell.
                             Loader {
                                 id: searchLoader
                                 anchors.fill: parent
                                 active: root.opened
-                                sourceComponent: Ui.TextField {
+                                sourceComponent: QuietField {
                                     id: searchField
                                     objectName: "settings:search"
+                                    nav: root
                                     horizontalPadding: Commons.Style.space(28)
                                     placeholderText: root.strings.t("settings.search")
                                     maximumLength: 256
@@ -539,7 +565,7 @@ Item {
                                     // Escape gives the keys back to the page
                                     // rather than closing the window under a
                                     // search; Enter or Down goes to the results.
-                                    Keys.onPressed: function(event) {
+                                    onCommandKey: function(event) {
                                         if (event.key === Qt.Key_Escape) {
                                             if (text !== "") text = ""
                                             root.navTakeFocus(); event.accepted = true

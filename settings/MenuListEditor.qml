@@ -95,14 +95,14 @@ Column {
                             font.pixelSize: Commons.Style.font.caption
                             font.bold: true
                         }
-                        Ui.TextField {
+                        QuietField {
                             id: input
                             objectName: part.modelData.id + entry.index
                             x: Commons.Style.space(90)
                             width: parent.width - x
                             text: part.modelData.role === "entryTitle" ? entry.entryTitle : entry.entryCommand
                             maximumLength: part.modelData.role === "entryTitle" ? root.titleMaximumLength : 4096
-                            selectByMouse: true
+                            nav: root.nav
                             hasCursor: part.cursorHere
                             foreground: Kit.Palette.foreground
                             accent: Kit.Palette.accent
