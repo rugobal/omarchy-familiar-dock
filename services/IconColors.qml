@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "IconColors.js" as Logic
 
 // One serial sampler for every panel. Reparent into an existing panel window;
 // a service Item alone has no scene from which grabToImage can read pixels.
@@ -11,6 +12,7 @@ Item {
     property var queue: []
     property var current: null
     property var failedKeys: ({})
+    property var retainedOrder: []
     signal sampleReady(string key)
     function key(id, source, grayscale) { return JSON.stringify([generation, id, String(source), !!grayscale]) }
     function sample(id, source, grayscale) { return samples[key(id, source, grayscale)] || null }
@@ -31,15 +33,19 @@ Item {
     function finish(colors, expectedKey) {
         if (!current || (expectedKey && current.key !== expectedKey)) return
         var k = current.key
-        if (colors) { const next = Object.assign({}, samples); next[k] = colors; samples = next }
-        else { const failures = Object.assign({}, failedKeys); failures[k] = true; failedKeys = failures }
+        // successes and failures share one cap, oldest first, so closed windows
+        // cannot grow the maps without bound. The queue cap covers only pending work.
+        var kept = Logic.retain(samples, failedKeys, retainedOrder, k, colors)
+        samples = kept.samples
+        failedKeys = kept.failed
+        retainedOrder = kept.order
         timeout.stop(); sampler.active = false; current = null
         sampleReady(k)
         Qt.callLater(pump)
     }
     onSampleParentChanged: Qt.callLater(pump)
     onGenerationChanged: {
-        timeout.stop(); sampler.active = false; current = null; queue = []; failedKeys = ({}); samples = ({})
+        timeout.stop(); sampler.active = false; current = null; queue = []; failedKeys = ({}); samples = ({}); retainedOrder = []
     }
     Loader {
         id: sampler

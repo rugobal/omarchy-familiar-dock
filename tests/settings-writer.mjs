@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import vm from 'node:vm';
+import {spawnSync} from 'node:child_process';
 
 // Exercise Config.qml's actual JavaScript entry points and signal handlers.
 // Only FileView's IO is adapted to Node: temp + rename, under a private HOME.
@@ -34,14 +35,22 @@ export function writerFixture(repo, Config, Writes, run) {
     const body=block(match.index);
     vm.runInContext(match[0].slice(4).replace(/\{.*$/,'')+'{'+body+'}',context);
   }
-  const savedStart=source.indexOf('onSaved:',source.indexOf('id: backupFile'));
-  const failedStart=source.indexOf('onSaveFailed:',source.indexOf('id: backupFile'));
-  context.backupFile={setText:text=>{
-    if(context.failBackup) {vm.runInContext("(function(){"+block(failedStart)+"})()",context);return;}
-    atomic(context.backupPath,text);
-    if(context.afterBackup)context.afterBackup();
-    vm.runInContext("(function(){"+block(savedStart)+"})()",context);
-  }};
+  context.backupProc={payload:'',stdinEnabled:true,sawStart:false,_running:false,
+    get running(){return this._running;},
+    set running(value){
+      this._running=!!value;
+      if(!value) return;
+      try {
+        if(context.failBackup){context.backupFinished(false);return;}
+        // umask 022 is the case the backup must not inherit.
+        const result=spawnSync('bash',['-c','umask 022\n'+Config.privateBackup(),'familiar-dock-backup',context.backupPath],
+          {input:this.payload,encoding:'utf8'});
+        if(result.status!==0){context.backupFinished(false);return;}
+        writes.push(context.backupPath);
+        if(context.afterBackup)context.afterBackup();
+        context.backupFinished(true);
+      } finally {this._running=false;}
+    }};
   const drain=()=>{let limit=100;while(queue.length) {if(--limit===0) throw Error('writer queue loop');queue.shift()();}};
   try {run({home,target,config:context,writes,drain,load:()=>{load();drain();}});}
   finally {fs.rmSync(home,{recursive:true,force:true});}

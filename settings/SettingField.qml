@@ -301,18 +301,18 @@ Kit.NavRow {
     }
     Component {
         id: number
-        Ui.NumberField {
+        QuietNumber {
             id: spin
             value: Number(root.dirty ? root.pending : root.current)
             from: root.limits[0]; to: root.limits[1]
             fieldWidth: Math.min(holder.width, Commons.Style.space(140))
             hasCursor: root.cursorHere
+            nav: root.nav
             field.locale: Qt.locale(Commons.I18n.formatLocale)
             foreground: Kit.Palette.foreground
             accent: Kit.Palette.accent
             fontFamily: Kit.Palette.fontFamily
             onModified: function(value) { root.commit(value, true) }
-            function focusInput() { spin.field.forceActiveFocus(); if (spin.field.contentItem.selectAll) spin.field.contentItem.selectAll() }
         }
     }
     Component {
@@ -348,12 +348,12 @@ Kit.NavRow {
             width: holder.width
             spacing: Commons.Style.space(8)
             function focusInput() { input.forceActiveFocus(); input.selectAll() }
-            Ui.TextField {
+            QuietField {
                 id: input
                 width: parent.width - (swatch.visible ? swatch.width + parent.spacing : 0)
                 text: String(root.current)
                 maximumLength: 4096
-                selectByMouse: true
+                nav: root.nav
                 foreground: Kit.Palette.foreground
                 accent: Kit.Palette.accent
                 font.family: Kit.Palette.fontFamily
@@ -467,7 +467,7 @@ Kit.NavRow {
                         var n = Math.round(Number(mode.values[mode.modelData] || 0) * mode.factor) + delta * (/duration/.test(root.field.key) ? 10 : 1)
                         mode.set(Math.max(amount.from, Math.min(amount.to, n)))
                     }
-                    onNavActivate: amount.field.forceActiveFocus()
+                    onNavActivate: amount.focusInput()
                     Text {
                         id: modeName
                         textFormat: Text.PlainText
@@ -477,7 +477,7 @@ Kit.NavRow {
                         font.family: Kit.Palette.fontFamily
                         font.pixelSize: Commons.Style.font.body
                     }
-                    Ui.NumberField {
+                    QuietNumber {
                         id: amount
                         anchors.right: parent.right
                         anchors.verticalCenter: parent.verticalCenter
@@ -485,6 +485,7 @@ Kit.NavRow {
                         to: /duration/.test(root.field.key) ? 300 : /rotation/.test(root.field.key) ? 180 : 1000
                         value: Math.round(Number(mode.values[mode.modelData] || 0) * mode.factor)
                         fieldWidth: Math.min(root.width * 0.46, Commons.Style.space(140))
+                        nav: root.nav
                         field.locale: Qt.locale(Commons.I18n.formatLocale)
                         foreground: Kit.Palette.foreground
                         accent: Kit.Palette.accent

@@ -1312,6 +1312,59 @@ test('outline affects only failing icons and finds the minimum text-color alpha 
   assert(Colors.contrast(Colors.luminance([alpha-0.0001,alpha-0.0001,alpha-0.0001]),0)<3);
   assert.equal(Colors.outlineAlpha([0],'#000000','#111111'),0);
 });
+test('icon sample cache keeps a bounded newest set of successes and failures', () => {
+  let samples = {}, failed = {}, order = [];
+  for (let i = 0; i < 200; i++) {
+    const kept = Colors.retain(samples, failed, order, 'k' + i, i % 2 ? {dominant: '#fff'} : null, 128);
+    samples = kept.samples; failed = kept.failed; order = kept.order;
+  }
+  assert.equal(order.length, 128);
+  assert.equal(Object.keys(samples).length + Object.keys(failed).length, 128);
+  assert.equal(order[0], 'k72');
+  assert.equal(order[127], 'k199');
+  assert.equal(samples.k72, undefined);
+  const again = Colors.retain(samples, failed, order, 'k73', {dominant: '#abc'}, 128);
+  assert.equal(again.order.length, 128);
+  assert.equal(again.order.at(-1), 'k73');
+  assert.equal(again.samples.k73.dominant, '#abc');
+  assert.equal(again.failed.k73, undefined);
+  const bad = Colors.retain(again.samples, again.failed, again.order, 'k73', null, 128);
+  assert.equal(bad.samples.k73, undefined);
+  assert.equal(bad.failed.k73, true);
+  assert.equal(bad.order.length, 128);
+  const qml = fs.readFileSync(path.join(root, 'services/IconColors.qml'), 'utf8');
+  assert.match(qml, /Logic\.retain\(samples, failedKeys, retainedOrder/);
+  assert.match(qml, /queue\.length >= 256/);
+  assert.match(qml, /retainedOrder = \[\]/);
+});
+test('settings text plans splice a selection without reading a clipboard', () => {
+  const Q = library('settings/QuietInput.js');
+  assert.equal(Q.plain('a\nb\tc\u0000d'), 'a b cd');
+  deepEqual(Q.plan('hello', 1, 4, 'XX', 32), {removeStart: 1, removeEnd: 4, insert: 'XX', changed: true});
+  deepEqual(Q.plan('hello', 0, 5, 'abcdef', 4), {removeStart: 0, removeEnd: 5, insert: 'abcd', changed: true});
+  assert.equal(Q.plan('hi', 2, 2, '', 8).changed, false);
+  let step = Q.numberKey(45, 16, 256, true, '', {text: '8'});
+  assert.equal(step.scratch, '8'); assert.equal(step.value, 16); assert.equal(step.fresh, false);
+  step = Q.numberKey(step.value, 16, 256, step.fresh, step.scratch, {text: '0'});
+  assert.equal(step.scratch, '80'); assert.equal(step.value, 80);
+  step = Q.numberKey(step.value, 16, 256, step.fresh, step.scratch, {backspace: true});
+  assert.equal(step.scratch, '8'); assert.equal(step.value, 16);
+  step = Q.numberKey(3, -5, 5, true, '', {text: '-'});
+  assert.equal(step.scratch, '-'); assert.equal(step.value, 0);
+  step = Q.numberKey(step.value, -5, 5, step.fresh, step.scratch, {text: '2'});
+  assert.equal(step.scratch, '-2'); assert.equal(step.value, -2);
+  assert.equal(Q.numberKey(-3, -5, 5, false, '-3', {text: '-'}).value, 3);
+  assert.equal(Q.numberKey(3, 0, 9, false, '3', {ctrl: true, text: 'v'}), null);
+  const quiet = fs.readFileSync(path.join(root, 'settings/QuietField.qml'), 'utf8');
+  assert.match(quiet, /readOnly:\s*true/);
+  assert.doesNotMatch(quiet, /readOnly:\s*!/);
+  assert.match(fs.readFileSync(path.join(root, 'settings/QuietNumber.qml'), 'utf8'), /field\.editable:\s*false/);
+  assert.match(fs.readFileSync(path.join(root, 'settings/DrawerClickField.qml'), 'utf8'), /item\.readOnly = true/);
+  for (const name of fs.readdirSync(path.join(root, 'settings'))) {
+    if (!name.endsWith('.qml') || name === 'QuietField.qml') continue;
+    assert.doesNotMatch(fs.readFileSync(path.join(root, 'settings', name), 'utf8'), /Ui\.TextField\s*\{/, name);
+  }
+});
 test('theme role settings are validated; every installed stock theme chooses text contrast >= 4.5', () => {
   assert.equal(defaults({'theme-bg-color':'unknown'})['theme-bg-color'],'auto');
   assert.equal(defaults({'theme-bg-color':'darker_background'})['theme-bg-color'],'darker_background');
@@ -2317,6 +2370,7 @@ test('Config reset backs up exact bytes before atomic save and keeps explicit or
     f.config.resetDefaults();f.drain();
     const after=JSON.parse(fs.readFileSync(f.target));
     assert.equal(fs.readFileSync(f.config.backupPath,'utf8'),bytes);
+    assert.equal(fs.statSync(f.config.backupPath).mode & 0o777, 0o600, 'reset backup is owner-only');
     deepEqual(after,pins===undefined?{future:{keep:true}}:{future:{keep:true},favorites:pins});
     deepEqual(f.config.settings['context-menu-entries'],seed['context-menu-entries'],'reset restores the Omarchy command defaults');
     deepEqual(f.writes,[f.config.backupPath,f.target]);
@@ -2442,6 +2496,19 @@ test('settings overlay uses shell controls, lazy forms, guarded writes, string I
   const menus=library('panel/MenuModel.js'), menuSettings={...C.validate({}),'context-menu-entries':[]};
   for(const kind of ['panel','showAppsButton']) assert.equal(menus.panelRows(kind,menuSettings,false,k=>k,true).find(r=>r.kind==='settings').text,'menu.settings',kind);
   assert.doesNotMatch(source('panel/MenuModel.js'),/dashSettings/);
+});
+test('reset backup is owner-only under umask 022 and does not expand its bytes', () => {
+  const dir = fs.mkdtempSync(path.join(root, 'tests/.backup-mode-'));
+  try {
+    const dest = path.join(dir, 'familiar dock.json.backup-1');
+    fs.writeFileSync(dest, 'old', {mode: 0o644});
+    const payload = 'line\n$(uname) `date` "q" \'q\' \\ \u2603\n';
+    const result = spawnSync('bash', ['-c', 'umask 022\n' + C.privateBackup(), 'familiar-dock-backup', dest], {input: payload, encoding: 'utf8'});
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(fs.readFileSync(dest, 'utf8'), payload);
+    assert.equal(fs.statSync(dest).mode & 0o777, 0o600);
+    assert.equal(fs.readdirSync(dir).filter(name => name.includes('XXXX') || name.startsWith('.familiar')).length, 0);
+  } finally { fs.rmSync(dir, {recursive: true, force: true}); }
 });
 test('reset aborts on failed backup or an external edit while backing up', () => {
   writerFixture(root,C,library('settings/WritePlan.js'),f=>{

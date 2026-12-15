@@ -63,6 +63,10 @@ Item {
     onSamplingKeyChanged: {
         if (app && (config.get("icon-contrast-outline") || config.get("dot-color-dominant") || config.get("focus-highlight-dominant"))) panelWindow.host.iconColors.ensure(app.appKey, iconSource, grayscale)
     }
+    // A sample dropped from the capped cache is asked for again while this icon is showing.
+    onIconSampleChanged: {
+        if (app && !iconSample && (config.get("icon-contrast-outline") || config.get("dot-color-dominant") || config.get("focus-highlight-dominant"))) panelWindow.host.iconColors.ensure(app.appKey, iconSource, grayscale)
+    }
     function highlight(key, role, alpha) {
         if (!panelWindow.themeMode || Object.prototype.hasOwnProperty.call(config.raw, key)) return cssColor(key, alpha)
         return Qt.rgba(role.r, role.g, role.b, alpha === undefined ? role.a : role.a * alpha)

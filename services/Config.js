@@ -166,6 +166,24 @@ function withSettings(raw, changes, removed) {
     drop.forEach(function(key) { if (key !== "favorites" && !own(changes, key) && own(valid, key)) delete next[key] })
     return next
 }
+// Reset's backup is a new file. FileView's atomic writer creates new files
+// with the process umask (0644 under umask 022), which would publish a 0600
+// settings file to other local users. The bytes arrive on stdin; the inode
+// is owner-only before it is renamed into place.
+function privateBackup() {
+    return [
+        'set -eu',
+        'dest=$1',
+        'dir=$(dirname -- "$dest")',
+        'base=$(basename -- "$dest")',
+        'case $base in ""|.|..) exit 1 ;; esac',
+        'tmp=$(mktemp -- "$dir/.$base.XXXXXX")',
+        'chmod 600 -- "$tmp" || { rm -f -- "$tmp"; exit 1; }',
+        'cat > "$tmp" || { rm -f -- "$tmp"; exit 1; }',
+        'mv -f -- "$tmp" "$dest"',
+        'chmod 600 -- "$dest"'
+    ].join('\n')
+}
 function reorderFavorites(list, id, beforeId) {
     if (id === beforeId) return favorites(list)
     var result = favorites(list).filter(function(pin) { return pin !== id })

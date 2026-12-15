@@ -96,12 +96,12 @@ Column {
             navKeys: [{key: "↵", label: "settings.key.edit"}]
             implicitHeight: chosenPath.implicitHeight
             onNavActivate: { chosenPath.forceActiveFocus(); chosenPath.selectAll() }
-            Ui.TextField {
+            QuietField {
                 id: chosenPath
                 width: parent.width
+                nav: root.nav
                 placeholderText: root.strings.t("settings.pathHint")
                 maximumLength: 4096
-                selectByMouse: true
                 hasCursor: pathRow.cursorHere
                 foreground: Kit.Palette.foreground
                 accent: Kit.Palette.accent
